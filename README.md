@@ -16,6 +16,21 @@ A web-based Hospital Management System built as a BSCS 5th-semester university p
 - **Doctor:** Assigned appointments, assigned patient details, clinical consultations, diagnoses, and prescriptions.
 - **Patient:** Self-registration, profile updates, appointment booking/cancellation, medical records & prescriptions, bills & receipts.
 
+## Documentation
+- **[Architecture & Technical Learning Guide](dec.md)** — Complete walkthrough of the Next.js App Router architecture, request lifecycle, PostgreSQL raw SQL layer (`pg`), Auth.js + RBAC, all 10 modules, clinical workflow, ER diagram, team presentation script, and 25+ Q&A.
+- **[Project Specification](dec/PROJECT_SPEC.md)** — Original project specification and requirements.
+
+## Core Modules
+- **Dashboard** (`/dashboard`) — Role-specific KPIs and quick actions.
+- **Users & Staff** (`/dashboard/users`) — Admin staff account creation and activation/deactivation.
+- **Departments** (`/dashboard/departments`) — Clinical department management.
+- **Doctors** (`/dashboard/doctors`) — Doctor directory, schedules, and consultation fees.
+- **Patients** (`/dashboard/patients`, `/dashboard/profile`) — Walk-in registration, patient profiles, and clinical history.
+- **Appointments** (`/dashboard/appointments`) — Slot-conflict-protected booking, confirmation, rescheduling, and cancellation.
+- **Consultations & Medical Records** (`/dashboard/appointments/[id]/consult`, `/dashboard/medical-records`) — Transactional clinical notes, diagnoses, and printable prescriptions.
+- **Billing & Payments** (`/dashboard/billing`) — Invoice generation, partial/full payment recording, and printable receipts.
+- **Reports & Analytics** (`/dashboard/reports`) — Revenue, outstanding balance, and department/status charts.
+
 ## Local Development Setup
 
 1. Install dependencies:
