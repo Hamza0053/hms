@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/shared/page-header";
+import { PrintButton } from "@/components/shared/print-button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   getDoctorIdByUserId,
@@ -43,12 +44,23 @@ export default async function MedicalRecordDetailPage({
         title={`Consultation Record #${record.id}`}
         description={`${record.patient_name} (${record.patient_code}) · ${formatDate(record.appointment_date)}`}
         action={
-          <Link
-            href="/dashboard/medical-records"
-            className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            Back to Records
-          </Link>
+          <div className="flex flex-wrap items-center gap-2 print:hidden">
+            <PrintButton label="Print Prescription" />
+            {user.role !== "patient" && (
+              <Link
+                href={`/dashboard/patients/${record.patient_id}`}
+                className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                View Patient
+              </Link>
+            )}
+            <Link
+              href="/dashboard/medical-records"
+              className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Back to Records
+            </Link>
+          </div>
         }
       />
 
@@ -57,11 +69,23 @@ export default async function MedicalRecordDetailPage({
           <CardTitle>Clinical Notes</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4 text-sm">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <p className="text-slate-500">Patient</p>
+              <p className="font-medium text-slate-900">
+                {record.patient_name} ({record.patient_code})
+              </p>
+              <p className="text-xs capitalize text-slate-500">
+                {record.patient_gender ?? "—"} · DOB:{" "}
+                {formatDate(record.patient_dob)}
+              </p>
+            </div>
             <div>
               <p className="text-slate-500">Doctor</p>
-              <p className="font-medium text-slate-900">
-                {record.doctor_name} ({record.department_name})
+              <p className="font-medium text-slate-900">{record.doctor_name}</p>
+              <p className="text-xs text-slate-500">
+                {record.doctor_specialization} ({record.doctor_qualification}) ·{" "}
+                {record.department_name}
               </p>
             </div>
             <div>
@@ -79,7 +103,7 @@ export default async function MedicalRecordDetailPage({
             </div>
           </div>
 
-          <div>
+          <div className="border-t border-slate-100 pt-4">
             <p className="text-slate-500">Symptoms</p>
             <p className="mt-1 whitespace-pre-wrap text-slate-900">
               {record.symptoms}

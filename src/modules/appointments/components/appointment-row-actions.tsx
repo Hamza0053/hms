@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
+import { Eye, FilePlus2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { updateAppointmentStatusAction } from "@/modules/appointments/actions";
@@ -13,18 +15,32 @@ export function AppointmentRowActions({
   appointmentTime,
   status,
   role,
+  medicalRecordId,
 }: {
   appointmentId: number;
   appointmentDate: Date;
   appointmentTime: string;
   status: AppointmentStatus;
   role: UserRole;
+  medicalRecordId?: number | null;
 }) {
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
+  const canViewRecord = role !== "receptionist" && Boolean(medicalRecordId);
+
   if (status === "completed" || status === "cancelled") {
-    return <span className="text-xs text-slate-400">No actions</span>;
+    return canViewRecord ? (
+      <Link
+        href={`/dashboard/medical-records/${medicalRecordId}`}
+        className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+      >
+        <Eye className="h-3.5 w-3.5" />
+        View Prescription
+      </Link>
+    ) : (
+      <span className="text-xs text-slate-400">No actions</span>
+    );
   }
 
   function runStatus(next: AppointmentStatus) {
@@ -35,11 +51,34 @@ export function AppointmentRowActions({
     });
   }
 
+  // Doctors only consult/prescribe; Admin & Receptionist manage confirmation/rescheduling
+  if (role === "doctor") {
+    if (medicalRecordId) {
+      return (
+        <Link
+          href={`/dashboard/medical-records/${medicalRecordId}`}
+          className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+        >
+          <Eye className="h-3.5 w-3.5" />
+          View Prescription
+        </Link>
+      );
+    }
+
+    return (
+      <Link
+        href={`/dashboard/appointments/${appointmentId}/consult`}
+        className="inline-flex items-center gap-1.5 rounded-md bg-sky-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-800"
+      >
+        <FilePlus2 className="h-3.5 w-3.5" />
+        Prescribe
+      </Link>
+    );
+  }
+
   const canConfirm =
-    (role === "admin" || role === "receptionist" || role === "doctor") &&
-    status === "pending";
-  const canComplete =
-    (role === "admin" || role === "doctor") && status === "confirmed";
+    (role === "admin" || role === "receptionist") && status === "pending";
+  const canComplete = role === "admin" && status === "confirmed";
   const canReschedule = role === "admin" || role === "receptionist";
 
   return (
@@ -58,7 +97,7 @@ export function AppointmentRowActions({
         {canComplete && (
           <Button
             size="sm"
-            variant="primary"
+            variant="outline"
             disabled={isPending}
             onClick={() => runStatus("completed")}
           >

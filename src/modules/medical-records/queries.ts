@@ -8,8 +8,12 @@ export interface MedicalRecordListItem {
   patient_id: number;
   patient_code: string;
   patient_name: string;
+  patient_gender: string | null;
+  patient_dob: Date | null;
   doctor_id: number;
   doctor_name: string;
+  doctor_specialization: string;
+  doctor_qualification: string;
   department_name: string;
   diagnosis: string;
   follow_up_date: Date | null;
@@ -25,8 +29,12 @@ export interface MedicalRecordDetail {
   patient_id: number;
   patient_code: string;
   patient_name: string;
+  patient_gender: string | null;
+  patient_dob: Date | null;
   doctor_id: number;
   doctor_name: string;
+  doctor_specialization: string;
+  doctor_qualification: string;
   department_name: string;
   symptoms: string;
   diagnosis: string;
@@ -36,6 +44,49 @@ export interface MedicalRecordDetail {
   prescription_id: number | null;
   prescription_instructions: string | null;
   items: PrescriptionItemRow[];
+}
+
+export interface ConsultationAppointmentContext {
+  id: number;
+  appointment_date: Date;
+  appointment_time: string;
+  status: string;
+  reason: string | null;
+  patient_id: number;
+  patient_code: string;
+  patient_name: string;
+  patient_gender: string | null;
+  patient_dob: Date | null;
+  patient_blood_group: string | null;
+  medical_record_id: number | null;
+}
+
+export async function getAppointmentForConsultation(
+  appointmentId: number,
+  doctorId: number
+): Promise<ConsultationAppointmentContext | null> {
+  const res = await query<ConsultationAppointmentContext>(
+    `SELECT
+       a.id,
+       a.appointment_date,
+       a.appointment_time,
+       a.status,
+       a.reason,
+       a.patient_id,
+       p.patient_code,
+       p.full_name AS patient_name,
+       p.gender AS patient_gender,
+       p.date_of_birth AS patient_dob,
+       p.blood_group AS patient_blood_group,
+       mr.id AS medical_record_id
+     FROM appointments a
+     JOIN patients p ON p.id = a.patient_id
+     LEFT JOIN medical_records mr ON mr.appointment_id = a.id
+     WHERE a.id = $1 AND a.doctor_id = $2
+     LIMIT 1`,
+    [appointmentId, doctorId]
+  );
+  return res.rows[0] ?? null;
 }
 
 export interface PendingConsultationOption {
@@ -105,8 +156,12 @@ export async function listMedicalRecords(params: {
        mr.patient_id,
        p.patient_code,
        p.full_name AS patient_name,
+       p.gender AS patient_gender,
+       p.date_of_birth AS patient_dob,
        mr.doctor_id,
        du.full_name AS doctor_name,
+       d.specialization AS doctor_specialization,
+       d.qualification AS doctor_qualification,
        dep.name AS department_name,
        mr.diagnosis,
        mr.follow_up_date,
@@ -157,8 +212,12 @@ export async function getMedicalRecordDetail(params: {
        mr.patient_id,
        p.patient_code,
        p.full_name AS patient_name,
+       p.gender AS patient_gender,
+       p.date_of_birth AS patient_dob,
        mr.doctor_id,
        du.full_name AS doctor_name,
+       d.specialization AS doctor_specialization,
+       d.qualification AS doctor_qualification,
        dep.name AS department_name,
        mr.symptoms,
        mr.diagnosis,
@@ -198,8 +257,18 @@ export async function getMedicalRecordDetail(params: {
 }
 
 export async function listConsultableAppointmentsForDoctor(
-  doctorId: number
+  doctorId: number,
+  patientId?: number | null
 ): Promise<PendingConsultationOption[]> {
+  const values: unknown[] = [doctorId];
+  const patientFilter =
+    patientId !== undefined && patientId !== null
+      ? (() => {
+          values.push(patientId);
+          return `AND a.patient_id = $${values.length}`;
+        })()
+      : "";
+
   const res = await query<PendingConsultationOption>(
     `SELECT
        a.id AS appointment_id,
@@ -211,14 +280,97 @@ export async function listConsultableAppointmentsForDoctor(
      FROM appointments a
      JOIN patients p ON p.id = a.patient_id
      WHERE a.doctor_id = $1
+       ${patientFilter}
        AND a.status IN ('pending', 'confirmed')
        AND NOT EXISTS (
          SELECT 1 FROM medical_records mr WHERE mr.appointment_id = a.id
        )
      ORDER BY a.appointment_date ASC, a.appointment_time ASC`,
-    [doctorId]
+    values
   );
   return res.rows;
+}
+
+export interface PatientClinicalHistoryItem {
+  id: number;
+  appointment_id: number;
+  appointment_date: Date;
+  doctor_name: string;
+  department_name: string;
+  symptoms: string;
+  diagnosis: string;
+  treatment_notes: string | null;
+  follow_up_date: Date | null;
+  prescription_id: number | null;
+  prescription_instructions: string | null;
+  items: PrescriptionItemRow[];
+}
+
+export async function getPatientClinicalHistory(
+  patientId: number,
+  doctorId?: number | null
+): Promise<PatientClinicalHistoryItem[]> {
+  const values: unknown[] = [patientId];
+  const doctorFilter =
+    doctorId !== undefined && doctorId !== null
+      ? (() => {
+          values.push(doctorId);
+          return `AND mr.doctor_id = $${values.length}`;
+        })()
+      : "";
+
+  const recordsRes = await query<Omit<PatientClinicalHistoryItem, "items">>(
+    `SELECT
+       mr.id,
+       mr.appointment_id,
+       a.appointment_date,
+       du.full_name AS doctor_name,
+       dep.name AS department_name,
+       mr.symptoms,
+       mr.diagnosis,
+       mr.treatment_notes,
+       mr.follow_up_date,
+       pr.id AS prescription_id,
+       pr.instructions AS prescription_instructions
+     FROM medical_records mr
+     JOIN appointments a ON a.id = mr.appointment_id
+     JOIN doctors d ON d.id = mr.doctor_id
+     JOIN users du ON du.id = d.user_id
+     JOIN departments dep ON dep.id = d.department_id
+     LEFT JOIN prescriptions pr ON pr.medical_record_id = mr.id
+     WHERE mr.patient_id = $1
+       ${doctorFilter}
+     ORDER BY a.appointment_date DESC, mr.id DESC`,
+    values
+  );
+
+  const records = recordsRes.rows;
+  const prescriptionIds = records
+    .map((r) => r.prescription_id)
+    .filter((id): id is number => id !== null);
+
+  const itemsByPrescription = new Map<number, PrescriptionItemRow[]>();
+  if (prescriptionIds.length > 0) {
+    const itemsRes = await query<PrescriptionItemRow>(
+      `SELECT id, prescription_id, medication_name, dosage, frequency, duration, notes
+       FROM prescription_items
+       WHERE prescription_id = ANY($1::int[])
+       ORDER BY id ASC`,
+      [prescriptionIds]
+    );
+    for (const item of itemsRes.rows) {
+      const existing = itemsByPrescription.get(item.prescription_id) ?? [];
+      existing.push(item);
+      itemsByPrescription.set(item.prescription_id, existing);
+    }
+  }
+
+  return records.map((r) => ({
+    ...r,
+    items: r.prescription_id
+      ? (itemsByPrescription.get(r.prescription_id) ?? [])
+      : [],
+  }));
 }
 
 export async function createConsultationWithPrescription(params: {

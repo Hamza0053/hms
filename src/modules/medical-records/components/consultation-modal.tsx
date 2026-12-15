@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus } from "lucide-react";
+import { FilePlus2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { ConsultationForm } from "@/modules/medical-records/components/consultation-form";
@@ -10,8 +10,14 @@ import type { PendingConsultationOption } from "@/modules/medical-records/querie
 
 export function ConsultationModal({
   appointments,
+  defaultAppointmentId,
+  triggerLabel = "Record Consultation",
+  size = "md",
 }: {
   appointments: PendingConsultationOption[];
+  defaultAppointmentId?: number;
+  triggerLabel?: string;
+  size?: "sm" | "md";
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -24,9 +30,18 @@ export function ConsultationModal({
 
   return (
     <>
-      <Button type="button" onClick={() => setOpen(true)}>
-        <Plus className="h-4 w-4" />
-        Record Consultation
+      <Button
+        type="button"
+        size={size}
+        variant={size === "sm" ? "primary" : "primary"}
+        onClick={() => setOpen(true)}
+      >
+        {size === "sm" ? (
+          <FilePlus2 className="h-3.5 w-3.5" />
+        ) : (
+          <Plus className="h-4 w-4" />
+        )}
+        {triggerLabel}
       </Button>
 
       <Dialog
@@ -51,6 +66,7 @@ export function ConsultationModal({
         ) : (
           <ConsultationForm
             appointments={appointments}
+            defaultAppointmentId={defaultAppointmentId}
             onSuccess={handleSuccess}
             onCancel={() => setOpen(false)}
             onPendingChange={setIsPending}

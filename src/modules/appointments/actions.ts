@@ -1,11 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import {
-  getDoctorIdByUserId,
-  getPatientIdByUserId,
-  requireActionAuth,
-} from "@/lib/rbac";
+import { getPatientIdByUserId, requireActionAuth } from "@/lib/rbac";
 import {
   createAppointment,
   getAppointmentById,
@@ -100,7 +96,6 @@ export async function updateAppointmentStatusAction(
     const user = await requireActionAuth([
       "admin",
       "receptionist",
-      "doctor",
       "patient",
     ]);
 
@@ -125,14 +120,11 @@ export async function updateAppointmentStatusAction(
       if (existing.status === "completed") {
         return { error: "Completed appointments cannot be cancelled." };
       }
-    } else if (user.role === "doctor") {
-      const doctorId = await getDoctorIdByUserId(user.id);
-      if (!doctorId || existing.doctor_id !== doctorId) {
-        return { error: "You can only update your own assigned appointments." };
-      }
     } else if (user.role === "receptionist") {
       if (parsedStatus.data === "completed") {
-        return { error: "Only doctors or admins can mark consultations completed." };
+        return {
+          error: "Consultations can only be completed by the assigned doctor.",
+        };
       }
     }
 

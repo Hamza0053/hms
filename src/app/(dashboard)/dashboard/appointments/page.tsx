@@ -163,9 +163,18 @@ export default async function AppointmentsPage({
                       </p>
                     </td>
                     <td className="px-6 py-3">
-                      <p className="font-medium text-slate-900">
-                        {apt.patient_name}
-                      </p>
+                      {user.role === "patient" ? (
+                        <p className="font-medium text-slate-900">
+                          {apt.patient_name}
+                        </p>
+                      ) : (
+                        <Link
+                          href={`/dashboard/patients/${apt.patient_id}`}
+                          className="font-medium text-sky-700 hover:underline"
+                        >
+                          {apt.patient_name}
+                        </Link>
+                      )}
                       <p className="font-mono text-xs text-slate-500">
                         {apt.patient_code}
                       </p>
@@ -196,6 +205,7 @@ export default async function AppointmentsPage({
                         appointmentTime={apt.appointment_time}
                         status={apt.status}
                         role={user.role}
+                        medicalRecordId={apt.medical_record_id}
                       />
                     </td>
                   </tr>

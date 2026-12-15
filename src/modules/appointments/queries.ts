@@ -14,6 +14,7 @@ export interface AppointmentListItem {
   appointment_time: string;
   status: AppointmentStatus;
   reason: string | null;
+  medical_record_id: number | null;
   created_at: Date;
 }
 
@@ -109,12 +110,14 @@ export async function listAppointments(params: {
        a.appointment_time,
        a.status,
        a.reason,
+       mr.id AS medical_record_id,
        a.created_at
      FROM appointments a
      JOIN patients p ON p.id = a.patient_id
      JOIN doctors d ON d.id = a.doctor_id
      JOIN users du ON du.id = d.user_id
      JOIN departments dep ON dep.id = d.department_id
+     LEFT JOIN medical_records mr ON mr.appointment_id = a.id
      ${whereClause}
      ORDER BY a.appointment_date DESC, a.appointment_time DESC, a.id DESC
      LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,

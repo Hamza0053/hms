@@ -8,6 +8,7 @@ import { createConsultationSchema } from "@/modules/medical-records/schemas";
 export interface ConsultationActionState {
   error?: string;
   success?: string;
+  medicalRecordId?: number;
 }
 
 export async function createConsultationAction(
@@ -46,7 +47,7 @@ export async function createConsultationAction(
       return { error: parsed.error.issues[0]?.message ?? "Invalid input." };
     }
 
-    await createConsultationWithPrescription({
+    const created = await createConsultationWithPrescription({
       ...parsed.data,
       doctorId,
     });
@@ -56,6 +57,7 @@ export async function createConsultationAction(
     revalidatePath("/dashboard");
     return {
       success: "Consultation, prescription, and appointment completion saved.",
+      medicalRecordId: created.medicalRecordId,
     };
   } catch (error) {
     if (

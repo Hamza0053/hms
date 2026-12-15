@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/utils";
@@ -29,16 +30,21 @@ const emptyItem: MedicationDraft = {
 const initialState: ConsultationActionState = {};
 
 export function ConsultationForm({
-  appointments,
+  appointments = [],
+  defaultAppointmentId,
+  lockedAppointmentId,
   onSuccess,
   onCancel,
   onPendingChange,
 }: {
-  appointments: PendingConsultationOption[];
+  appointments?: PendingConsultationOption[];
+  defaultAppointmentId?: number;
+  lockedAppointmentId?: number;
   onSuccess?: () => void;
   onCancel?: () => void;
   onPendingChange?: (pending: boolean) => void;
 }) {
+  const router = useRouter();
   const [items, setItems] = useState<MedicationDraft[]>([]);
   const [state, formAction, isPending] = useActionState(
     createConsultationAction,
@@ -51,9 +57,13 @@ export function ConsultationForm({
 
   useEffect(() => {
     if (state?.success) {
-      onSuccess?.();
+      if (onSuccess) {
+        onSuccess();
+      } else if (state.medicalRecordId) {
+        router.push(`/dashboard/medical-records/${state.medicalRecordId}`);
+      }
     }
-  }, [state?.success, onSuccess]);
+  }, [state?.success, state?.medicalRecordId, onSuccess, router]);
 
   function addItem() {
     setItems((prev) => [...prev, { ...emptyItem }]);
@@ -95,29 +105,34 @@ export function ConsultationForm({
         </div>
       )}
 
-      <div>
-        <label
-          htmlFor="appointmentId"
-          className="mb-1 block text-sm font-medium text-slate-700"
-        >
-          Appointment
-        </label>
-        <select
-          id="appointmentId"
-          name="appointmentId"
-          required
-          className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
-        >
-          <option value="">Select an appointment to complete</option>
-          {appointments.map((apt) => (
-            <option key={apt.appointment_id} value={apt.appointment_id}>
-              {formatDate(apt.appointment_date)}{" "}
-              {apt.appointment_time.slice(0, 5)} — {apt.patient_name} (
-              {apt.patient_code})
-            </option>
-          ))}
-        </select>
-      </div>
+      {lockedAppointmentId ? (
+        <input type="hidden" name="appointmentId" value={lockedAppointmentId} />
+      ) : (
+        <div>
+          <label
+            htmlFor="appointmentId"
+            className="mb-1 block text-sm font-medium text-slate-700"
+          >
+            Appointment
+          </label>
+          <select
+            id="appointmentId"
+            name="appointmentId"
+            defaultValue={defaultAppointmentId ? String(defaultAppointmentId) : ""}
+            required
+            className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
+          >
+            <option value="">Select an appointment to complete</option>
+            {appointments.map((apt) => (
+              <option key={apt.appointment_id} value={apt.appointment_id}>
+                {formatDate(apt.appointment_date)}{" "}
+                {apt.appointment_time.slice(0, 5)} — {apt.patient_name} (
+                {apt.patient_code})
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
