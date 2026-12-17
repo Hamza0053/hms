@@ -1,5 +1,5 @@
 import { api } from "../core/api.js";
-import { openModal, setModalPending } from "../core/modal.js";
+import { openLoginDetailsModal, openModal, setModalPending } from "../core/modal.js";
 import { showNotification } from "../core/notifications.js";
 import { initDashboardLayout } from "../core/sidebar.js";
 import { renderBadge, renderEmptyState, renderPageHeader, renderPagination } from "../core/ui.js";
@@ -88,16 +88,33 @@ function readPatientPayload(form) {
 
 function openPatientModal(patient = null, onSaved) {
   const isEdit = Boolean(patient);
+  const portalLoginSection = !isEdit
+    ? `
+      <div class="rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-3">
+        <label class="flex items-center gap-2 text-sm font-medium text-slate-800 cursor-pointer">
+          <input type="checkbox" id="pat-create-login" name="createLogin" class="h-4 w-4 rounded border-slate-300 text-sky-700" />
+          <span>Create portal login account for this patient</span>
+        </label>
+        <div id="pat-login-fields" class="hidden">
+          <label for="pat-password" class="mb-1 block text-xs font-medium text-slate-700">Portal Password (minimum 6 characters)</label>
+          <input id="pat-password" name="password" type="password" minlength="6" placeholder="e.g., 12345678" class="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm sm:max-w-xs" />
+          <p class="mt-1 text-xs text-slate-500">Email above will be used as the patient's login username.</p>
+        </div>
+      </div>
+    `
+    : "";
+
   openModal({
     title: isEdit ? `Edit Patient (${patient.patient_code})` : "Add Patient",
     description: isEdit
       ? "Update patient demographics and emergency contact details."
-      : "Register a new walk-in patient record.",
+      : "Register a new patient record (with optional portal login).",
     size: "xl",
     contentHtml: `
       <form id="patient-modal-form" class="space-y-4">
         <div id="pat-error" class="hidden rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"></div>
         ${buildPatientFieldsHtml(patient || {})}
+        ${portalLoginSection}
         <div class="flex justify-end gap-3 border-t border-slate-200 pt-4">
           <button type="button" id="pat-cancel" class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Cancel</button>
           <button type="submit" id="pat-submit" class="rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50">${isEdit ? "Save Changes" : "Register Patient"}</button>
@@ -108,7 +125,19 @@ function openPatientModal(patient = null, onSaved) {
       const form = body.querySelector("#patient-modal-form");
       const errBox = body.querySelector("#pat-error");
       const submitBtn = body.querySelector("#pat-submit");
+      const createLoginCheckbox = body.querySelector("#pat-create-login");
+      const loginFields = body.querySelector("#pat-login-fields");
+      const passwordInput = body.querySelector("#pat-password");
+      const emailInput = form.querySelector('input[name="email"]');
+
       body.querySelector("#pat-cancel").addEventListener("click", () => close());
+
+      createLoginCheckbox?.addEventListener("change", () => {
+        const enabled = createLoginCheckbox.checked;
+        loginFields?.classList.toggle("hidden", !enabled);
+        if (passwordInput) passwordInput.required = enabled;
+        if (emailInput) emailInput.required = enabled;
+      });
 
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -118,6 +147,10 @@ function openPatientModal(patient = null, onSaved) {
         submitBtn.textContent = "Saving...";
         try {
           const payload = readPatientPayload(form);
+          if (!isEdit && createLoginCheckbox?.checked) {
+            payload.createLogin = true;
+            payload.password = String(passwordInput?.value || "");
+          }
           if (isEdit) {
             const res = await api.put(`/api/patients/${patient.id}`, payload);
             showNotification(res.message || "Patient details updated.");
@@ -187,6 +220,7 @@ export async function initPatientsPage() {
             <td class="px-6 py-3 text-right">
               <div class="inline-flex items-center gap-2">
                 <a href="/pages/dashboard/patient-detail.html?id=${p.id}" class="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">View</a>
+                ${canManage ? `<button type="button" data-login-id="${p.id}" class="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">Show Login Details</button>` : ""}
                 ${canManage ? `<button type="button" data-edit-id="${p.id}" class="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">Edit</button>` : ""}
               </div>
             </td>
@@ -265,6 +299,26 @@ export async function initPatientsPage() {
       btn.addEventListener("click", () => {
         const pat = patients.find((p) => p.id === Number(btn.dataset.editId));
         if (pat) openPatientModal(pat, load);
+      });
+    });
+
+    container.querySelectorAll("[data-login-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const pat = patients.find((p) => p.id === Number(btn.dataset.loginId));
+        if (!pat) return;
+        openLoginDetailsModal({
+          name: pat.full_name,
+          role: "patient",
+          email: pat.login_email || pat.email,
+          isActive: pat.login_active !== false,
+          hasAccount: Boolean(pat.user_id),
+          canResetPassword: user.role === "admin",
+          onResetPassword: async (password) => {
+            const res = await api.patch(`/api/patients/${pat.id}/password`, { password });
+            showNotification(res.message || "Patient password updated.");
+            return res;
+          },
+        });
       });
     });
   }

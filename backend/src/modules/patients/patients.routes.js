@@ -1,4 +1,5 @@
 const express = require("express");
+const bcrypt = require("bcryptjs");
 const { z } = require("zod");
 const {
   authenticateUser,
@@ -22,6 +23,30 @@ const patientSchema = z.object({
   emergencyContactName: z.string().trim().max(150).optional().or(z.literal("")),
   emergencyContactPhone: z.string().trim().max(30).optional().or(z.literal("")),
 });
+
+const createPatientSchema = patientSchema
+  .extend({
+    createLogin: z.boolean().optional().default(false),
+    password: z.string().max(100).optional().or(z.literal("")),
+  })
+  .superRefine((data, ctx) => {
+    if (data.createLogin) {
+      if (!data.email || !data.email.trim()) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Email is required to create a portal login.",
+          path: ["email"],
+        });
+      }
+      if (!data.password || data.password.length < 6) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Password must be at least 6 characters.",
+          path: ["password"],
+        });
+      }
+    }
+  });
 
 async function updatePatientById(id, p) {
   await query(
@@ -123,8 +148,9 @@ router.get(
 
     const countRes = await query(`SELECT COUNT(*) AS count FROM patients p ${whereClause}`, values);
     const dataRes = await query(
-      `SELECT p.*
+      `SELECT p.*, u.email AS login_email, u.is_active AS login_active
        FROM patients p
+       LEFT JOIN users u ON u.id = p.user_id
        ${whereClause}
        ORDER BY p.created_at DESC, p.id DESC
        LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
@@ -239,23 +265,46 @@ router.get(
 router.post(
   "/",
   authorizeRoles("admin", "receptionist"),
-  validateBody(patientSchema),
+  validateBody(createPatientSchema),
   asyncHandler(async (req, res) => {
     const p = req.validatedBody;
     const created = await withTransaction(async (client) => {
+      let userId = null;
+
+      if (p.createLogin) {
+        const normalizedEmail = p.email.trim().toLowerCase();
+        const existingUser = await client.query(
+          `SELECT id FROM users WHERE LOWER(email) = $1 LIMIT 1`,
+          [normalizedEmail]
+        );
+        if (existingUser.rows[0]) {
+          throw new AppError("An account with this email already exists.", 409);
+        }
+
+        const passwordHash = await bcrypt.hash(p.password, 10);
+        const userRes = await client.query(
+          `INSERT INTO users (email, password_hash, full_name, phone, role)
+           VALUES ($1, $2, $3, $4, 'patient')
+           RETURNING id`,
+          [normalizedEmail, passwordHash, p.fullName.trim(), p.phone.trim()]
+        );
+        userId = userRes.rows[0].id;
+      }
+
       const tempCode = `TMP-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
       const insertRes = await client.query(
         `INSERT INTO patients (
-           patient_code, full_name, phone, email, date_of_birth,
+           user_id, patient_code, full_name, phone, email, date_of_birth,
            gender, blood_group, address, emergency_contact_name, emergency_contact_phone
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
          RETURNING id`,
         [
+          userId,
           tempCode,
           p.fullName.trim(),
           p.phone.trim(),
-          p.email?.trim() || null,
+          p.email?.trim() ? p.email.trim().toLowerCase() : null,
           p.dateOfBirth || null,
           p.gender || null,
           p.bloodGroup || null,
@@ -267,10 +316,17 @@ router.post(
       const id = insertRes.rows[0].id;
       const patientCode = `PAT-${String(id).padStart(5, "0")}`;
       await client.query(`UPDATE patients SET patient_code = $1 WHERE id = $2`, [patientCode, id]);
-      return { id, patientCode };
+      return { id, patientCode, userId };
     });
 
-    res.status(201).json({ ...created, message: `Patient registered (${created.patientCode}).` });
+    res.status(201).json({
+      id: created.id,
+      patientCode: created.patientCode,
+      portalLoginCreated: Boolean(created.userId),
+      message: created.userId
+        ? `Patient registered (${created.patientCode}) with portal login.`
+        : `Patient registered (${created.patientCode}).`,
+    });
   })
 );
 
@@ -287,6 +343,37 @@ router.put(
 
     await updatePatientById(patientId, req.validatedBody);
     res.json({ message: "Patient details updated." });
+  })
+);
+
+const resetPatientPasswordSchema = z.object({
+  password: z.string().min(6, "Password must be at least 6 characters.").max(100),
+});
+
+router.patch(
+  "/:id/password",
+  authorizeRoles("admin"),
+  validateBody(resetPatientPasswordSchema),
+  asyncHandler(async (req, res) => {
+    const patientId = Number(req.params.id);
+    if (!Number.isInteger(patientId) || patientId <= 0) throw new AppError("Invalid patient ID.", 400);
+
+    const patRes = await query(`SELECT user_id FROM patients WHERE id = $1 LIMIT 1`, [patientId]);
+    const pat = patRes.rows[0];
+    if (!pat) throw new AppError("Patient not found.", 404);
+    if (!pat.user_id) throw new AppError("This patient does not have a portal login account.", 400);
+
+    const passwordHash = await bcrypt.hash(req.validatedBody.password, 10);
+    const uRes = await query(
+      `UPDATE users SET password_hash = $1 WHERE id = $2 RETURNING email`,
+      [passwordHash, pat.user_id]
+    );
+    if (uRes.rowCount === 0) throw new AppError("Linked user account not found.", 404);
+
+    res.json({
+      email: uRes.rows[0].email,
+      message: "Patient password updated successfully.",
+    });
   })
 );
 

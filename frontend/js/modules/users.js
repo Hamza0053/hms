@@ -1,5 +1,5 @@
 import { api } from "../core/api.js";
-import { openModal, setModalPending } from "../core/modal.js";
+import { openLoginDetailsModal, openModal, setModalPending } from "../core/modal.js";
 import { showNotification } from "../core/notifications.js";
 import { initDashboardLayout } from "../core/sidebar.js";
 import { renderBadge, renderPageHeader } from "../core/ui.js";
@@ -156,11 +156,14 @@ export async function initUsersPage() {
             <td class="px-6 py-3 uppercase text-slate-700">${escapeHtml(u.role)}</td>
             <td class="px-6 py-3">${renderBadge(u.is_active ? "Active" : "Inactive", u.is_active ? "success" : "default")}</td>
             <td class="px-6 py-3 text-right">
-              ${
-                isSelf
-                  ? `<span class="text-xs text-slate-400">Current User</span>`
-                  : `<button type="button" data-toggle-id="${u.id}" data-next="${!u.is_active}" class="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">${u.is_active ? "Deactivate" : "Activate"}</button>`
-              }
+              <div class="inline-flex items-center gap-2">
+                <button type="button" data-login-id="${u.id}" class="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">Show Login Details</button>
+                ${
+                  isSelf
+                    ? `<span class="text-xs text-slate-400">Current User</span>`
+                    : `<button type="button" data-toggle-id="${u.id}" data-next="${!u.is_active}" class="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">${u.is_active ? "Deactivate" : "Activate"}</button>`
+                }
+              </div>
             </td>
           </tr>
         `;
@@ -193,6 +196,26 @@ export async function initUsersPage() {
 
     document.getElementById("add-staff-btn")?.addEventListener("click", () => {
       openCreateStaffModal(departments, load);
+    });
+
+    container.querySelectorAll("[data-login-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const u = users.find((item) => item.id === Number(btn.dataset.loginId));
+        if (!u) return;
+        openLoginDetailsModal({
+          name: u.full_name,
+          role: u.role,
+          email: u.email,
+          isActive: u.is_active,
+          hasAccount: true,
+          canResetPassword: true,
+          onResetPassword: async (password) => {
+            const res = await api.patch(`/api/users/${u.id}/password`, { password });
+            showNotification(res.message || "Password updated.");
+            return res;
+          },
+        });
+      });
     });
 
     container.querySelectorAll("[data-toggle-id]").forEach((btn) => {

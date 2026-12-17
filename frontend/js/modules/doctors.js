@@ -1,5 +1,5 @@
 import { api } from "../core/api.js";
-import { openModal, setModalPending } from "../core/modal.js";
+import { openLoginDetailsModal, openModal, setModalPending } from "../core/modal.js";
 import { showNotification } from "../core/notifications.js";
 import { initDashboardLayout } from "../core/sidebar.js";
 import { renderBadge, renderEmptyState, renderPageHeader, renderPagination } from "../core/ui.js";
@@ -158,6 +158,7 @@ export async function initDoctorsPage() {
             <td class="px-6 py-3 text-right">
               <div class="inline-flex items-center gap-2">
                 <a href="/pages/dashboard/doctor-detail.html?id=${doc.id}" class="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">View</a>
+                ${user.role === "admin" ? `<button type="button" data-login-id="${doc.id}" class="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">Show Login Details</button>` : ""}
                 ${user.role === "admin" ? `<button type="button" data-edit-id="${doc.id}" class="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">Edit</button>` : ""}
               </div>
             </td>
@@ -228,6 +229,26 @@ export async function initDoctorsPage() {
       btn.addEventListener("click", () => {
         const doc = doctors.find((d) => d.id === Number(btn.dataset.editId));
         if (doc) openEditDoctorModal(doc, departments, load);
+      });
+    });
+
+    container.querySelectorAll("[data-login-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const doc = doctors.find((d) => d.id === Number(btn.dataset.loginId));
+        if (!doc) return;
+        openLoginDetailsModal({
+          name: doc.full_name,
+          role: "doctor",
+          email: doc.email,
+          isActive: doc.is_active,
+          hasAccount: true,
+          canResetPassword: user.role === "admin",
+          onResetPassword: async (password) => {
+            const res = await api.patch(`/api/users/${doc.user_id}/password`, { password });
+            showNotification(res.message || "Password updated.");
+            return res;
+          },
+        });
       });
     });
   }

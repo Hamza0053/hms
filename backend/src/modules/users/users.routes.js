@@ -33,6 +33,10 @@ const statusSchema = z.object({
   isActive: z.boolean(),
 });
 
+const resetPasswordSchema = z.object({
+  password: z.string().min(6, "Password must be at least 6 characters.").max(100),
+});
+
 const router = express.Router();
 router.use(authenticateUser, authorizeRoles("admin"));
 
@@ -114,6 +118,27 @@ router.patch(
     if (result.rowCount === 0) throw new AppError("User not found.", 404);
 
     res.json({ message: isActive ? "User activated." : "User deactivated." });
+  })
+);
+
+router.patch(
+  "/:id/password",
+  validateBody(resetPasswordSchema),
+  asyncHandler(async (req, res) => {
+    const userId = Number(req.params.id);
+    if (!Number.isInteger(userId) || userId <= 0) throw new AppError("Invalid user ID.", 400);
+
+    const passwordHash = await bcrypt.hash(req.validatedBody.password, 10);
+    const result = await query(
+      `UPDATE users SET password_hash = $1 WHERE id = $2 RETURNING email`,
+      [passwordHash, userId]
+    );
+    if (result.rowCount === 0) throw new AppError("User not found.", 404);
+
+    res.json({
+      email: result.rows[0].email,
+      message: "Password updated successfully.",
+    });
   })
 );
 
