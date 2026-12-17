@@ -11,6 +11,6 @@ VALUES
   ('Cardiology', 'Heart and cardiovascular care'),
   ('Pediatrics', 'Medical care for infants, children, and adolescents'),
   ('Orthopedics', 'Musculoskeletal system, bones, and joints')
-ON CONFLICT (name) DO NOTHING;
+ON CONFLICT (name) DO NOTHING;l
 
 COMMIT;

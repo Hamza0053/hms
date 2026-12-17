@@ -1,0 +1,13 @@
+{
+  "name": "hms-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "HTML5 + Tailwind CSS + Vanilla JS frontend for Hospital Management System",
+  "scripts": {
+    "build:css": "tailwindcss -i ./css/input.css -o ./css/output.css --minify",
+    "watch:css": "tailwindcss -i ./css/input.css -o ./css/output.css --watch"
+  },
+  "devDependencies": {
+    "tailwindcss": "^3.4.17"
+  }
+}
